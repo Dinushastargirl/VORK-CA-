@@ -44,18 +44,44 @@ export default function Pulse() {
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [showCheckinModal, setShowCheckinModal] = useState(false);
 
+  const [checkInStatus, setCheckInStatus] = useState<'Early' | 'On Time' | 'Late' | null>(null);
+  const [checkOutStatus, setCheckOutStatus] = useState<'Early' | 'On Time' | 'Late' | null>(null);
+
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
+  const getCheckInStatus = (time: Date) => {
+    const hours = time.getHours();
+    const minutes = time.getMinutes();
+    const totalMinutes = hours * 60 + minutes;
+
+    if (totalMinutes < 9 * 60 + 30) return 'Early';
+    if (totalMinutes <= 10 * 60) return 'On Time';
+    return 'Late';
+  };
+
+  const getCheckOutStatus = (time: Date) => {
+    const hours = time.getHours();
+    const minutes = time.getMinutes();
+    const totalMinutes = hours * 60 + minutes;
+
+    if (totalMinutes < 17 * 60 + 15) return 'Early';
+    if (totalMinutes <= 17 * 60 + 45) return 'On Time';
+    return 'Late';
+  };
+
   const handleCheckIn = () => {
+    const status = getCheckInStatus(currentTime);
+    setCheckInStatus(status);
     setIsCheckedIn(true);
     setShowCheckinModal(false);
-    // In a real app, this would be a POST to the backend
   };
 
   const handleCheckOut = () => {
+    const status = getCheckOutStatus(currentTime);
+    setCheckOutStatus(status);
     setIsCheckedIn(false);
     setShowCheckoutModal(false);
     // Compile daily log
@@ -128,8 +154,47 @@ export default function Pulse() {
     }
   };
 
+  const getShiftIndicator = () => {
+    const hours = currentTime.getHours();
+    const minutes = currentTime.getMinutes();
+    const totalMinutes = hours * 60 + minutes;
+
+    if (totalMinutes >= 9 * 60 && totalMinutes <= 10 * 60) {
+      return { 
+        label: 'Check-in Window', 
+        color: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+        icon: <Zap className="w-4 h-4" />
+      };
+    }
+    if (totalMinutes >= 17 * 60 + 15 && totalMinutes <= 17 * 60 + 45) {
+      return { 
+        label: 'Check-out Window', 
+        color: 'text-rose-600 bg-rose-50 border-rose-200',
+        icon: <Clock className="w-4 h-4" />
+      };
+    }
+    return null;
+  };
+
+  const indicator = getShiftIndicator();
+
   return (
     <div className="space-y-8 pb-20">
+      {/* Shift Window Indicator */}
+      {indicator && (
+        <motion.div 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`px-6 py-3 rounded-2xl border flex items-center justify-between font-bold ${indicator.color}`}
+        >
+          <div className="flex items-center gap-3">
+            {indicator.icon}
+            <span className="text-sm uppercase tracking-widest">{indicator.label} is OPEN</span>
+          </div>
+          <span className="text-xs opacity-75">Ends in {indicator.label === 'Check-in Window' ? '10:00 AM' : '5:45 PM'}</span>
+        </motion.div>
+      )}
+
       {/* Header with Check-in/out */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
@@ -145,17 +210,49 @@ export default function Pulse() {
           
           <button 
             onClick={() => isCheckedIn ? setShowCheckoutModal(true) : setShowCheckinModal(true)}
-            className={`flex items-center gap-3 px-8 py-3 rounded-2xl font-bold text-lg shadow-xl transition-all active:scale-95 ${
+            className={`flex flex-col items-center justify-center gap-1 px-8 py-3 rounded-2xl font-bold transition-all active:scale-95 shadow-xl ${
               isCheckedIn 
                 ? 'bg-rose-500 text-white shadow-rose-500/20' 
                 : 'bg-emerald-500 text-white shadow-emerald-500/20'
             }`}
           >
-            {isCheckedIn ? <Square className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current" />}
-            {isCheckedIn ? 'Check-out' : 'Check-in'}
+            <div className="flex items-center gap-3">
+              {isCheckedIn ? <Square className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current" />}
+              <span className="text-lg">{isCheckedIn ? 'Check-out' : 'Check-in'}</span>
+            </div>
+            {isCheckedIn ? (
+              <span className="text-[10px] uppercase tracking-widest opacity-80">Shift ends at 5:15 PM</span>
+            ) : (
+              <span className="text-[10px] uppercase tracking-widest opacity-80">Start by 9:30 AM</span>
+            )}
           </button>
         </div>
       </div>
+
+      {((checkInStatus && isCheckedIn) || (checkOutStatus && !isCheckedIn)) && (
+        <motion.div 
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`p-4 rounded-2xl border flex items-center gap-4 ${
+            (isCheckedIn ? checkInStatus : checkOutStatus) === 'On Time' 
+              ? 'bg-emerald-50 border-emerald-100 text-emerald-700'
+              : (isCheckedIn ? checkInStatus : checkOutStatus) === 'Early'
+              ? 'bg-blue-50 border-blue-100 text-blue-700'
+              : 'bg-amber-50 border-amber-100 text-amber-700'
+          }`}
+        >
+          <Clock className="w-5 h-5" />
+          <div className="text-sm">
+            <span className="font-bold">
+              {isCheckedIn ? 'Check-in' : 'Check-out'} Recorded: 
+            </span>
+            {' '}
+            <span className="capitalize">{isCheckedIn ? checkInStatus : checkOutStatus}</span>
+            {isCheckedIn && checkInStatus === 'Late' && ' (After 10:00 AM)'}
+            {!isCheckedIn && checkOutStatus === 'Early' && ' (Before 5:15 PM)'}
+          </div>
+        </motion.div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Activity Stream */}
